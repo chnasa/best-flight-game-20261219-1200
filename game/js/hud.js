@@ -39,6 +39,7 @@ export function drawHud(ctx, p, s, weather, cockpit) {
   if (p.stall) banner(ctx, 'STALL — NOSE DOWN · FULL THROTTLE', '#ff5a4e');
   else if (s.bannerT > 0) banner(ctx, s.banner, '#ffd76e');
   if (p.crashed) banner(ctx, 'DOWN IN THE ASH — PRESS R TO FLY AGAIN', '#ff5a4e');
+  drawCoach(ctx, p, s);
 }
 function banner(ctx, text, color) {
   ctx.fillStyle = 'rgba(16,12,8,.82)'; const w = Math.min(700, text.length * 15 + 50);
@@ -81,4 +82,20 @@ export function drawTitle(ctx, s) {
   ctx.fillText('Press ENTER or click to fly · W/S throttle · arrows/mouse steer · C cockpit', 640, 268);
   ctx.font = '17px Georgia'; ctx.fillStyle = '#d8c9a3';
   ctx.fillText('Thread the rings, mind your fuel and hull, and grease the landing at Port Saffron (RWY 36).', 640, 300);
+}
+
+export const COACH_TIPS = [
+  'COACH: W = throttle up · arrows/mouse = steer · keep speed above the stall',
+  'COACH: fly through a lantern ring to charge EMBER, SHIFT burns it for boost',
+  'COACH: orange columns over volcanoes are thermals — free altitude, save fuel',
+  'COACH: B drops a parcel — land it on a village for +60 coins',
+  'COACH: G gear + F flaps, slow and level, for a SILK landing on RWY 36',
+];
+export function drawCoach(ctx, p, s) {
+  if (p.airTime > 75 || p.crashed) return;
+  const tip = COACH_TIPS[Math.floor(p.airTime / 15) % COACH_TIPS.length];
+  ctx.fillStyle = 'rgba(16,12,8,.82)'; ctx.fillRect(240, 438, 800, 34);
+  ctx.strokeStyle = '#7fd4ff'; ctx.lineWidth = 2; ctx.strokeRect(240, 438, 800, 34);
+  ctx.fillStyle = '#d9ecf2'; ctx.font = 'bold 17px Georgia'; ctx.textAlign = 'center';
+  ctx.fillText(tip, 640, 460);
 }
