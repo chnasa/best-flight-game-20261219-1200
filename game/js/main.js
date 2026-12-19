@@ -1,7 +1,8 @@
 // main.js — Emberwind game loop: input (keyboard + mouse), weather, events, screenshot scenes.
 import { newPlane, stepFlight } from './flight.js';
 import { newSortie, checkRings, checkContracts } from './missions.js';
-import { makeCamera, drawSky, drawTerrain, drawPlaneChase, drawCockpit } from './render.js';
+import { makeCamera, drawSky, drawTerrain, drawPlaneChase, drawCockpit, THERMALS, project } from './render.js';
+import { nearestVillage } from './world.js';
 import { drawHud, drawTitle } from './hud.js';
 import { makeAudio } from './audio.js';
 
@@ -36,6 +37,7 @@ addEventListener('keydown', e => {
   if (e.key.toLowerCase() === 'f') plane.flaps = !plane.flaps;
   if (e.key.toLowerCase() === 'g') plane.gear = !plane.gear;
   if (e.key.toLowerCase() === 'm') audio.toggleMute();
+  if (e.key.toLowerCase() === 'b' && started && !parcel) { parcel = { x: plane.x, y: plane.y - 6, z: plane.z, vy: 0 }; sortie.banner = 'PARCEL AWAY — AIM FOR A VILLAGE'; sortie.bannerT = 2.5; }
   if (e.key.toLowerCase() === 'r') { plane = newPlane(); sortie = newSortie(); }
   if (['ArrowUp', 'ArrowDown', ' '].includes(e.key)) e.preventDefault();
 });
@@ -61,13 +63,18 @@ function handleEvents(events) {
     if (e.type === 'crash') { sortie.banner = 'CRASH — THE ASH CLAIMS ANOTHER MAILBAG'; sortie.bannerT = 5; audio.crash(); }
   }
 }
-let last = performance.now(), stallBeep = 0;
+let last = performance.now(), stallBeep = 0, parcel = null;
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   if (started && !scene) {
     weather.t += dt;
     const cycle = weather.t % 240; weather.dusk = cycle > 150; weather.storm = cycle > 195;
     weather.gust = weather.storm ? 16 : 4; weather.lift = weather.storm ? Math.sin(weather.t * 1.7) * 5 : Math.sin(weather.t * 0.9) * 1.2;
+    for (const th of THERMALS) if (Math.hypot(plane.x - th.x, plane.z - th.z) < th.r && plane.y < 980) { weather.lift += th.lift; if (sortie.bannerT <= 0) { sortie.banner = 'THERMAL LIFT +' + th.lift + ' m/s — FREE ALTITUDE'; sortie.bannerT = 1.6; } }
+    if (parcel) { parcel.vy = Math.max(parcel.vy - 22 * dt, -16); parcel.y += parcel.vy * dt; parcel.x += Math.sin(plane.heading) * 8 * dt;
+      if (parcel.y <= 24) { const v = nearestVillage(parcel.x, parcel.z); const hit = v.dist < 330; if (hit) sortie.coins += 60;
+        sortie.banner = hit ? `PARCEL DELIVERED TO ${v.name.toUpperCase()} +60 COINS` : 'PARCEL IN THE SEA — AIM FOR A VILLAGE'; sortie.bannerT = 3.5; parcel = null; } }
+    if ((keys['shift']) && sortie.ember > 0 && !plane.landed) { sortie.ember = Math.max(0, sortie.ember - dt * 26); plane.speed = Math.min(118, plane.speed + dt * 22); if (sortie.bannerT <= 0) { sortie.banner = 'EMBER BURN — LANTERN WIND BOOST'; sortie.bannerT = 1.2; } }
     const events = stepFlight(plane, readInput(), dt, weather);
     events.push(...checkRings(sortie, plane), ...checkContracts(sortie, plane, weather));
     handleEvents(events);
@@ -78,6 +85,7 @@ function frame(now) {
   const cam = makeCamera(plane, cockpit);
   drawSky(ctx, weather, plane);
   drawTerrain(ctx, cam, plane, weather);
+  if (parcel) { const q = project(cam, parcel.x, parcel.y, parcel.z); if (q) { ctx.fillStyle = '#c96f4a'; ctx.fillRect(q.x - 9, q.y, 18, 14); ctx.strokeStyle = '#fff3cf'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(q.x, q.y - 4, 15, Math.PI, 0); ctx.stroke(); } }
   if (cockpit) drawCockpit(ctx, plane, weather.t); else drawPlaneChase(ctx, plane, weather.t);
   drawHud(ctx, plane, sortie, weather, cockpit);
   if (!started) drawTitle(ctx, sortie);

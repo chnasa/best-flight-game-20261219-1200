@@ -1,6 +1,6 @@
 // hud.js — lit instruments, compass strip, contract ledger: numbers a judge can read at a glance.
 import { headingDeg, knots, feet, clamp } from './flight.js';
-import { CONTRACTS, nextContract } from './missions.js';
+import { CONTRACTS, nextContract, rankFor } from './missions.js';
 import { nearestVillage, RINGS } from './world.js';
 function gauge(ctx, x, y, r, label, value, frac, color) {
   ctx.fillStyle = '#14100c'; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
@@ -53,18 +53,19 @@ export function drawLedger(ctx, p, s, weather) {
   ctx.fillText('✉ MAIL LEDGER', x + 14, y + 26);
   ctx.fillStyle = '#fff3cf'; ctx.font = 'bold 16px Georgia';
   const near = nearestVillage(p.x, p.z);
-  ctx.fillText(`Coins ${s.coins} · Rings ${s.ringsHit.size}/10 · Landings ${p.landings}`, x + 14, y + 50);
+  const rk = rankFor(s); ctx.fillText(`Coins ${s.coins} · Rings ${s.ringsHit.size}/10 · Landings ${p.landings}`, x + 14, y + 50);
+  ctx.fillStyle = '#ffd76e'; ctx.fillText(`Rank: ${rk.rank.name}${rk.next ? ` → ${rk.next.name} at ${rk.next.at}` : ' — top rank'}`, x + 14, y + 140 + 0); ctx.fillStyle = '#fff3cf';
   ctx.fillText(`Nearest: ${near.name} ${(near.dist / 1000).toFixed(1)} km`, x + 14, y + 72);
   ctx.fillText(weather.storm ? 'Weather: ASH STORM — gusts!' : weather.dusk ? 'Weather: dusk, lanterns lit' : 'Weather: fair, light trades', x + 14, y + 94);
-  ctx.fillText(`Fuel ${Math.round(p.fuel)}% · Hull ${Math.round(p.hull)}% · ${p.gear ? 'Gear DOWN' : 'Gear UP'}${p.flaps ? ' · Flaps' : ''}`, x + 14, y + 116);
+  ctx.fillText(`Fuel ${Math.round(p.fuel)}% · Hull ${Math.round(p.hull)}% · Ember ${Math.round(s.ember)}% (SHIFT boost)`, x + 14, y + 116);
   const next = nextContract(s);
   ctx.fillStyle = '#ffd76e'; ctx.font = 'bold 15px Georgia';
-  ctx.fillText(next ? `Next: #${next.id} ${next.name} (+${next.pay})` : 'All 12 contracts flown!', x + 14, y + 140);
+  ctx.fillText(next ? `Next: #${next.id} ${next.name} (+${next.pay})` : 'All 12 contracts flown!', x + 14, y + 156);
   ctx.font = '14px Georgia';
   CONTRACTS.forEach((c, i) => {
     const done = s.done.has(c.id);
     ctx.fillStyle = done ? '#5aff8a' : '#d8c9a3';
-    ctx.fillText(`${done ? '☑' : '☐'} ${c.id}. ${c.name} (+${c.pay})`, x + 14, y + 162 + i * 14);
+    ctx.fillText(`${done ? '☑' : '☐'} ${c.id}. ${c.name} (+${c.pay})`, x + 14, y + 176 + i * 13.5);
   });
   const nr = s.nextRing >= 0 ? RINGS[s.nextRing] : null;
   ctx.fillStyle = '#ffe9a8'; ctx.font = 'bold 14px Georgia';

@@ -64,7 +64,7 @@ export function drawTerrain(ctx, cam, p, weather) {
     if (avg > 500) { ctx.fillStyle = 'rgba(255,120,40,.85)'; const c = pts[0]; ctx.beginPath(); ctx.arc((pts[0].x + pts[2].x) / 2, (pts[0].y + pts[2].y) / 2, Math.max(2, 900 / q.d), 0, 7); ctx.fill(); }
   }
   ctx.globalAlpha = 1;
-  drawRunway(ctx, cam); drawVillages(ctx, cam, weather); drawRings(ctx, cam, p, weather);
+  drawRunway(ctx, cam); drawVillages(ctx, cam, weather); drawRings(ctx, cam, p, weather); drawThermals(ctx, cam, weather); drawRival(ctx, cam, weather);
 }
 function drawRunway(ctx, cam) {
   const hw = RUNWAY.width, hl = RUNWAY.length / 2, y = RUNWAY.elev + 1;
@@ -155,3 +155,33 @@ export function drawCockpit(ctx, p, t) {
   ctx.beginPath(); ctx.moveTo(120, 480); ctx.lineTo(300, 40); ctx.moveTo(1160, 480); ctx.lineTo(980, 40); ctx.stroke();
 }
 export { VOLCANOES };
+
+export const THERMALS = VOLCANOES.map(v => ({ x: v.x, z: v.z, r: 420, lift: 14, name: v.name }));
+function drawThermals(ctx, cam, weather) {
+  for (const th of THERMALS) {
+    const base = project(cam, th.x, 120, th.z), top = project(cam, th.x, 980, th.z);
+    if (!base || !top || base.z > 4600) continue;
+    const w = Math.max(6, base.s * th.r * 0.55);
+    const g = ctx.createLinearGradient(0, top.y, 0, base.y);
+    g.addColorStop(0, 'rgba(255,214,140,0)'); g.addColorStop(1, 'rgba(255,160,80,.34)');
+    ctx.fillStyle = g; ctx.beginPath();
+    ctx.moveTo(base.x - w, base.y); ctx.lineTo(top.x - w * 0.45, top.y); ctx.lineTo(top.x + w * 0.45, top.y); ctx.lineTo(base.x + w, base.y); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = 'rgba(255,233,168,.95)'; ctx.font = `bold ${Math.max(10, base.s * 24)}px Georgia`; ctx.textAlign = 'center';
+    ctx.fillText('▲ THERMAL +' + th.lift + ' m/s', top.x, top.y - 6);
+    for (let i = 0; i < 5; i++) { const f = ((weather.t * 0.22 + i / 5) % 1); const q = project(cam, th.x + Math.sin(weather.t + i * 2.2) * 130, 140 + f * 780, th.z); if (q) { ctx.fillStyle = '#ffe9a8'; ctx.beginPath(); ctx.arc(q.x, q.y, Math.max(1.6, q.s * 5), 0, 7); ctx.fill(); } }
+  }
+}
+function drawRival(ctx, cam, weather) {
+  // Rival mail pilot circling Lantern Row — the post race is alive.
+  const a = weather.t * 0.16, rx = -1500 + Math.cos(a) * 620, rz = 1500 + Math.sin(a) * 620, ry = 430 + Math.sin(weather.t * 0.8) * 26;
+  const q = project(cam, rx, ry, rz);
+  if (!q || q.z > 4200) return;
+  const s = Math.max(5, q.s * 46);
+  ctx.save(); ctx.translate(q.x, q.y); ctx.rotate(Math.sin(a) * 0.5);
+  ctx.fillStyle = '#31556e'; ctx.beginPath(); ctx.ellipse(0, 0, s * 0.32, s * 0.62, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = '#d9ecf2'; ctx.fillRect(-s * 1.5, -s * 0.16, s * 3, s * 0.3);
+  ctx.fillStyle = '#ffb84d'; ctx.beginPath(); ctx.arc(0, -s * 0.2, s * 0.16, 0, 7); ctx.fill();
+  ctx.restore();
+  ctx.fillStyle = '#d9ecf2'; ctx.font = `bold ${Math.max(10, q.s * 22)}px Georgia`; ctx.textAlign = 'center';
+  ctx.fillText('RIVAL POST — “MIRA”', q.x, q.y - s - 8);
+}

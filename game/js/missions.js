@@ -16,14 +16,14 @@ export const CONTRACTS = [
 ];
 export function newSortie() {
   return { ringsHit: new Set(), nextRing: 0, coins: 0, done: new Set(), banner: '', bannerT: 0,
-    sprintT: 0, landedOnce: false, log: ['Sortie started — Port Saffron tower wishes you fair winds.'] };
+    sprintT: 0, landedOnce: false, ember: 35, log: ['Sortie started — Port Saffron tower wishes you fair winds.'] };
 }
 export function checkRings(s, p) {
   const events = [];
   RINGS.forEach((r, i) => {
     if (s.ringsHit.has(i)) return;
     const d = Math.hypot(p.x - r.x, p.y - r.y, p.z - r.z);
-    if (d < 95) { s.ringsHit.add(i); s.coins += 15; events.push({ type: 'ring', index: i, total: s.ringsHit.size }); }
+    if (d < 95) { s.ringsHit.add(i); s.coins += 15; s.ember = Math.min(100, s.ember + 25); events.push({ type: 'ring', index: i, total: s.ringsHit.size }); }
   });
   s.nextRing = RINGS.findIndex((r, i) => !s.ringsHit.has(i));
   return events;
@@ -48,3 +48,10 @@ export function checkContracts(s, p, weather) {
   return events;
 }
 export function nextContract(s) { return CONTRACTS.find(c => !s.done.has(c.id)) || null; }
+
+export const RANKS = [
+  { at: 0, name: 'CADET', unlock: 'first contracts' }, { at: 150, name: 'POST RUNNER', unlock: 'parcel drops pay double near villages' },
+  { at: 400, name: 'LANTERN PILOT', unlock: 'storm contracts open' }, { at: 800, name: 'CALDERA COURIER', unlock: 'golden rings +25' },
+  { at: 1300, name: 'EMBERWIND ACE', unlock: 'the Emberwind Run finale' },
+];
+export function rankFor(s) { let r = RANKS[0], next = null; for (const x of RANKS) { if (s.coins >= x.at) r = x; else { next = x; break; } } return { rank: r, next }; }
