@@ -55,10 +55,10 @@ export function drawLedger(ctx, p, s, weather) {
   ctx.fillStyle = '#fff3cf'; ctx.font = 'bold 16px Georgia';
   const near = nearestVillage(p.x, p.z);
   const rk = rankFor(s); ctx.fillText(`Coins ${s.coins} · Rings ${s.ringsHit.size}/10 · Landings ${p.landings}`, x + 14, y + 50);
-  ctx.fillStyle = '#ffd76e'; ctx.fillText(`Rank: ${rk.rank.name}${rk.next ? ` → ${rk.next.name} at ${rk.next.at}` : ' — top rank'}`, x + 14, y + 140 + 0); ctx.fillStyle = '#fff3cf';
+  ctx.fillStyle = '#ffd76e'; ctx.fillText(`Rank: ${rk.rank.name}${rk.next ? ` (next at ${rk.next.at})` : ' — top'}`, x + 14, y + 140 + 0); ctx.fillStyle = '#fff3cf';
   ctx.fillText(`Nearest: ${near.name} ${(near.dist / 1000).toFixed(1)} km`, x + 14, y + 72);
   ctx.fillText(weather.storm ? 'Weather: ASH STORM — gusts!' : weather.dusk ? 'Weather: dusk, lanterns lit' : 'Weather: fair, light trades', x + 14, y + 94);
-  ctx.fillText(`Fuel ${Math.round(p.fuel)}% · Hull ${Math.round(p.hull)}% · Ember ${Math.round(s.ember)}% (SHIFT boost)`, x + 14, y + 116);
+  ctx.fillText(`Fuel ${Math.round(p.fuel)}% · Hull ${Math.round(p.hull)}% · Ember ${Math.round(s.ember)}%`, x + 14, y + 116);
   const next = nextContract(s);
   ctx.fillStyle = '#ffd76e'; ctx.font = 'bold 15px Georgia';
   ctx.fillText(next ? `Next: #${next.id} ${next.name} (+${next.pay})` : 'All 12 contracts flown!', x + 14, y + 156);
