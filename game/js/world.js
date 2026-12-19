@@ -53,3 +53,39 @@ export function nearestVillage(x, z) {
   for (const v of VILLAGES) { const d = Math.hypot(x - v.x, z - v.z); if (d < bd) { bd = d; best = v; } }
   return { ...best, dist: bd };
 }
+
+// --- The eruption: Mount Emberwind is alive. Deterministic 90-second cycle:
+// 0-55 quiet, 55-65 rumbling warning, 65-90 full eruption. The ash plume is a
+// rideable elevator (+28 m/s, ember charging, coins per second) ringed by
+// telegraphed cinder bombs. No other mail run asks you to surf a volcano.
+export const ERUPTION = { x: 300, z: 3600, cycle: 90, warnAt: 55, eruptAt: 65, plumeR: 380, plumeTop: 1650, lift: 28 };
+export function eruptionState(t) {
+  const c = ((t % ERUPTION.cycle) + ERUPTION.cycle) % ERUPTION.cycle;
+  if (c >= ERUPTION.eruptAt) return { phase: 'erupting', left: Math.ceil(ERUPTION.cycle - c), cycleT: c };
+  if (c >= ERUPTION.warnAt) return { phase: 'warning', left: Math.ceil(ERUPTION.eruptAt - c), cycleT: c };
+  return { phase: 'quiet', left: Math.ceil(ERUPTION.warnAt - c), cycleT: c };
+}
+// Cinder bombs arc out of the crater on seeded parabolas — same t, same bombs,
+// so the render and the damage check always agree and a pilot can learn them.
+export function eruptionBombs(t) {
+  if (eruptionState(t).phase !== 'erupting') return [];
+  const bombs = [];
+  for (let i = 0; i < 7; i++) {
+    const f = ((t * 0.45 + i / 7) % 1);                       // 0 at crater, 1 at splashdown
+    const ang = i * 2.39996 + Math.floor(t / ERUPTION.cycle) * 1.7; // golden-angle spread, reshuffled per cycle
+    const dist = 260 + (i % 3) * 190;
+    bombs.push({ x: ERUPTION.x + Math.cos(ang) * dist * f, z: ERUPTION.z + Math.sin(ang) * dist * f,
+      y: 640 + Math.sin(f * Math.PI) * 620 - f * f * 120, f });
+  }
+  return bombs;
+}
+// What the plume does to a plane at (p.x,p.y,p.z) at time t. Pure: unit-testable.
+export function plumeEffect(p, t) {
+  const st = eruptionState(t);
+  const d = Math.hypot(p.x - ERUPTION.x, p.z - ERUPTION.z);
+  const riding = st.phase === 'erupting' && d < ERUPTION.plumeR && p.y > 500 && p.y < ERUPTION.plumeTop;
+  let cinder = false;
+  if (st.phase === 'erupting') for (const b of eruptionBombs(t))
+    if (Math.hypot(p.x - b.x, p.y - b.y, p.z - b.z) < 72) cinder = true;
+  return { phase: st.phase, left: st.left, riding, lift: riding ? ERUPTION.lift : 0, cinder, dist: Math.round(d) };
+}

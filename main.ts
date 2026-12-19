@@ -2,7 +2,9 @@
 // The game is this directory's game/ folder: plain static files a desktop browser
 // loads offline (game/index.html plus its ES modules, no library, no network request).
 // Fly a little mail plane over five volcano isles: thread 10 lantern rings, work
-// 12 mail contracts, mind fuel, hull, stall and ash-storm gusts, and grease the
+// 13 mail contracts, mind fuel, hull, stall and ash-storm gusts — and when Mount
+// Emberwind erupts (90-second cycle), surf its ash plume for +28 m/s lift, ember
+// charge and coins while dodging telegraphed cinder bombs. Then grease the
 // landing at Port Saffron RWY 36. Chase and cockpit views, lit instruments,
 // procedural WebAudio. This program hands the game in: it copies game/ and
 // screenshots/ beside this file to /output and writes /output/dossier.json with

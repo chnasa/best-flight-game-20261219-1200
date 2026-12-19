@@ -1,5 +1,5 @@
 // render.js — pseudo-3D chase/cockpit renderer: sky, sea, heightfield isles, runway, rings, aircraft.
-import { terrainHeight, terrainColor, RUNWAY, RINGS, VILLAGES, VOLCANOES } from './world.js';
+import { terrainHeight, terrainColor, RUNWAY, RINGS, VILLAGES, VOLCANOES, ERUPTION, eruptionState, eruptionBombs } from './world.js';
 export const VIEW = { w: 1280, h: 480, focal: 640 };
 export function makeCamera(p, cockpit) {
   const back = cockpit ? 0 : 150, up = cockpit ? 4 : 42;
@@ -8,7 +8,7 @@ export function makeCamera(p, cockpit) {
 }
 export function project(cam, x, y, z) {
   let dx = x - cam.x, dy = y - cam.y, dz = z - cam.z;
-  const sy = Math.sin(-cam.yaw), cy = Math.cos(-cam.yaw);
+  const sy = Math.sin(cam.yaw), cy = Math.cos(cam.yaw);
   let X = dx * cy - dz * sy, Z = dx * sy + dz * cy;
   const sp = Math.sin(-cam.pitch), cp = Math.cos(-cam.pitch);
   let Y = dy * cp - Z * sp; Z = dy * sp + Z * cp;
@@ -64,7 +64,7 @@ export function drawTerrain(ctx, cam, p, weather) {
     if (avg > 500) { ctx.fillStyle = 'rgba(255,120,40,.85)'; const c = pts[0]; ctx.beginPath(); ctx.arc((pts[0].x + pts[2].x) / 2, (pts[0].y + pts[2].y) / 2, Math.max(2, 900 / q.d), 0, 7); ctx.fill(); }
   }
   ctx.globalAlpha = 1;
-  drawRunway(ctx, cam); drawVillages(ctx, cam, weather); drawRings(ctx, cam, p, weather); drawThermals(ctx, cam, weather); drawRival(ctx, cam, weather);
+  drawRunway(ctx, cam); drawVillages(ctx, cam, weather); drawRings(ctx, cam, p, weather); drawThermals(ctx, cam, weather); drawEruption(ctx, cam, weather); drawRival(ctx, cam, weather);
 }
 function drawRunway(ctx, cam) {
   const hw = RUNWAY.width, hl = RUNWAY.length / 2, y = RUNWAY.elev + 1;
@@ -184,4 +184,51 @@ function drawRival(ctx, cam, weather) {
   ctx.restore();
   ctx.fillStyle = '#d9ecf2'; ctx.font = `bold ${Math.max(10, q.s * 22)}px Georgia`; ctx.textAlign = 'center';
   ctx.fillText('RIVAL POST — “MIRA”', q.x, q.y - s - 8);
+}
+
+// The eruption plume: a dark ash column with ember heart, rising sparks and
+// arcing cinder bombs. Warning phase = smoke puffs + crater glow, so the
+// player can plan the ride before the mountain blows.
+function drawEruption(ctx, cam, weather) {
+  const st = eruptionState(weather.t);
+  const base = project(cam, ERUPTION.x, 566, ERUPTION.z);
+  if (!base || base.z > 9000) return;
+  if (st.phase === 'quiet') return;
+  const top = project(cam, ERUPTION.x, ERUPTION.plumeTop, ERUPTION.z);
+  if (!top) return;
+  const wBase = Math.max(5, base.s * ERUPTION.plumeR * 0.62), wTop = Math.max(9, top.s * ERUPTION.plumeR * 1.05);
+  if (st.phase === 'warning') {
+    ctx.fillStyle = 'rgba(90,80,80,.5)';
+    for (let i = 0; i < 6; i++) { const f = (weather.t * 0.3 + i / 6) % 1;
+      const q = project(cam, ERUPTION.x + Math.sin(i * 2.4 + weather.t) * 90, 600 + f * 420, ERUPTION.z);
+      if (q) { ctx.beginPath(); ctx.ellipse(q.x, q.y, Math.max(4, q.s * (70 + f * 130)), Math.max(3, q.s * (34 + f * 60)), 0, 0, 7); ctx.fill(); } }
+    ctx.fillStyle = '#ff7a2e'; ctx.beginPath(); ctx.arc(base.x, base.y, Math.max(3, base.s * 60), 0, 7); ctx.fill();
+    ctx.fillStyle = '#ffb84d'; ctx.font = `bold ${Math.max(11, base.s * 30)}px Georgia`; ctx.textAlign = 'center';
+    ctx.fillText('⚠ MOUNT EMBERWIND RUMBLING — ERUPTION IN ' + st.left + 's', top.x, Math.max(96, top.y + 120));
+    return;
+  }
+  // erupting: ash column, ember core, sparks, cinder bombs with splash telegraphs
+  const g = ctx.createLinearGradient(0, top.y, 0, base.y);
+  g.addColorStop(0, 'rgba(70,62,66,.88)'); g.addColorStop(0.6, 'rgba(96,74,66,.9)'); g.addColorStop(1, 'rgba(150,80,50,.92)');
+  ctx.fillStyle = g; ctx.beginPath();
+  ctx.moveTo(base.x - wBase, base.y); ctx.lineTo(top.x - wTop, top.y); ctx.lineTo(top.x + wTop, top.y); ctx.lineTo(base.x + wBase, base.y); ctx.closePath(); ctx.fill();
+  const core = ctx.createLinearGradient(0, top.y, 0, base.y);
+  core.addColorStop(0, 'rgba(255,160,60,0)'); core.addColorStop(1, 'rgba(255,110,30,.75)');
+  ctx.fillStyle = core; ctx.beginPath();
+  ctx.moveTo(base.x - wBase * 0.42, base.y); ctx.lineTo(top.x - wTop * 0.3, top.y + (base.y - top.y) * 0.35);
+  ctx.lineTo(top.x + wTop * 0.3, top.y + (base.y - top.y) * 0.35); ctx.lineTo(base.x + wBase * 0.42, base.y); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = 'rgba(80,70,72,.85)'; ctx.beginPath(); ctx.ellipse(top.x, top.y, wTop * 1.25, Math.max(5, top.s * 90), 0, 0, 7); ctx.fill();
+  for (let i = 0; i < 26; i++) { const f = (weather.t * 0.5 + i / 26) % 1;
+    const q = project(cam, ERUPTION.x + Math.sin(i * 2.7 + weather.t * 2) * ERUPTION.plumeR * (0.25 + f * 0.6), 600 + f * 1000, ERUPTION.z + Math.cos(i * 1.9) * 160);
+    if (q) { ctx.fillStyle = i % 3 ? '#ffd76e' : '#ff7a2e'; ctx.beginPath(); ctx.arc(q.x, q.y, Math.max(1.4, q.s * 6), 0, 7); ctx.fill(); } }
+  for (const b of eruptionBombs(weather.t)) {
+    const q = project(cam, b.x, b.y, b.z); if (!q) continue;
+    ctx.strokeStyle = 'rgba(255,90,60,.8)'; ctx.lineWidth = 2;
+    const splash = project(cam, b.x, terrainHeight(b.x, b.z) + 4, b.z);
+    if (splash && b.f > 0.55) { ctx.beginPath(); ctx.ellipse(splash.x, splash.y, Math.max(3, splash.s * 90), Math.max(2, splash.s * 30), 0, 0, 7); ctx.stroke(); }
+    ctx.fillStyle = '#ff5a2e'; ctx.beginPath(); ctx.arc(q.x, q.y, Math.max(2.2, q.s * 17), 0, 7); ctx.fill();
+    ctx.fillStyle = '#ffd76e'; ctx.beginPath(); ctx.arc(q.x, q.y, Math.max(1.2, q.s * 8), 0, 7); ctx.fill();
+  }
+  ctx.fillStyle = '#ffb84d'; ctx.font = `bold ${Math.max(12, base.s * 34)}px Georgia`; ctx.textAlign = 'center';
+  ctx.fillText('🌋 ERUPTION — RIDE THE PLUME +' + ERUPTION.lift + ' m/s', top.x, Math.max(92, top.y - 14));
 }

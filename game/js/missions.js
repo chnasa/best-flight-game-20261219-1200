@@ -1,4 +1,4 @@
-// missions.js — twelve mail contracts over the Caldera Isles, plus free flight.
+// missions.js — thirteen mail contracts over the Caldera Isles, plus free flight.
 import { RINGS } from './world.js';
 export const CONTRACTS = [
   { id: 1, name: 'First Post', goal: 'Thread 3 lantern rings', kind: 'rings', need: 3, pay: 40 },
@@ -13,10 +13,11 @@ export const CONTRACTS = [
   { id: 10, name: 'Thrifty Tank', goal: 'Thread 6 rings, land with 55+ fuel', kind: 'thrifty', need: 6, pay: 200 },
   { id: 11, name: 'Caldera Rim', goal: 'Circle above 3,400 ft over Mount Emberwind', kind: 'altitude', need: 3400, pay: 240 },
   { id: 12, name: 'The Emberwind Run', goal: '10 rings + SILK landing, one sortie', kind: 'circuit', need: 10, pay: 400 },
+  { id: 13, name: 'Plume Rider', goal: 'Ride the eruption plume 5 seconds', kind: 'plumeride', need: 5, pay: 260 },
 ];
 export function newSortie() {
   return { ringsHit: new Set(), nextRing: 0, coins: 0, done: new Set(), banner: '', bannerT: 0,
-    sprintT: 0, landedOnce: false, ember: 35, log: ['Sortie started — Port Saffron tower wishes you fair winds.'] };
+    sprintT: 0, landedOnce: false, ember: 35, plumeRide: 0, plumeCoins: 0, log: ['Sortie started — Port Saffron tower wishes you fair winds.'] };
 }
 export function checkRings(s, p) {
   const events = [];
@@ -42,6 +43,7 @@ export function checkContracts(s, p, weather) {
     if (c.kind === 'landing') ok = p.lastLanding && ['SILK', 'SMOOTH'].includes(p.lastLanding.grade);
     if (c.kind === 'touchgo') ok = s.landedOnce && !p.landed && p.y > 120;
     if (c.kind === 'thrifty') ok = s.ringsHit.size >= c.need && p.landed && p.fuel >= 55;
+    if (c.kind === 'plumeride') ok = (s.plumeRide || 0) >= c.need;
     if (c.kind === 'circuit') ok = s.ringsHit.size >= c.need && p.lastLanding && ['SILK', 'SMOOTH'].includes(p.lastLanding.grade);
     if (ok) { s.done.add(c.id); s.coins += c.pay; events.push({ type: 'contract', contract: c }); }
   }

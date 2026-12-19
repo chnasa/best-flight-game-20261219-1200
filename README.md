@@ -6,7 +6,10 @@
 
 EMBERWIND — mail runs over the Caldera Isles: a complete flight game in plain
 static files. Chase and cockpit views over five seeded volcano isles, 10 lantern
-rings, 12 mail contracts, fuel/hull/stall/ash-storm systems, lit instruments
+rings, 13 mail contracts, fuel/hull/stall/ash-storm systems — and Mount
+Emberwind erupts on a 90-second cycle: surf its ash plume for +28 m/s lift,
+ember charge and coins while dodging telegraphed cinder bombs (contract #13,
+Plume Rider), lit instruments
 (altitude, speed, heading), graded landings at Port Saffron RWY 36, and
 procedural WebAudio. Keyboard + mouse, offline, no library, no network request.
 

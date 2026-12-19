@@ -2,7 +2,7 @@
 import { newPlane, stepFlight } from './flight.js';
 import { newSortie, checkRings, checkContracts } from './missions.js';
 import { makeCamera, drawSky, drawTerrain, drawPlaneChase, drawCockpit, THERMALS, project } from './render.js';
-import { nearestVillage } from './world.js';
+import { nearestVillage, plumeEffect, eruptionState } from './world.js';
 import { drawHud, drawTitle } from './hud.js';
 import { makeAudio } from './audio.js';
 
@@ -17,16 +17,16 @@ const keys = {}, mouse = { x: 0.5, y: 0.5, active: false };
 function setScene(name) {
   plane = newPlane(); sortie = newSortie();
   if (name === 'cover') { Object.assign(plane, { x: -160, y: 250, z: -2150, heading: 0.07, pitch: 0.03, roll: -0.28, speed: 74, throttle: 0.78, fuel: 86, hull: 100 });
-    sortie.ringsHit = new Set([0, 1, 2]); sortie.coins = 185; sortie.done = new Set([1]); sortie.banner = 'RING 3 THREADED — +15 COINS'; sortie.bannerT = 3; weather.dusk = false; }
+    sortie.ringsHit = new Set([0, 1, 2]); sortie.coins = 185; sortie.done = new Set([1]); sortie.banner = 'RING 3 THREADED — +15 COINS'; sortie.bannerT = 3; weather.dusk = false; weather.t = 72; }
   if (name === 'cockpit') { Object.assign(plane, { x: 420, y: 430, z: 700, heading: 0.55, pitch: 0.05, roll: 0.34, speed: 82, throttle: 0.84, fuel: 72, hull: 94 });
     sortie.ringsHit = new Set([0, 1, 2, 3]); sortie.coins = 320; sortie.done = new Set([1, 2]); cockpit = true; weather.dusk = true; }
   if (name === 'landing') { Object.assign(plane, { x: 18, y: 120, z: -2450, heading: 0.01, pitch: -0.06, roll: 0.05, speed: 52, throttle: 0.42, fuel: 48, hull: 100, gear: true, flaps: true });
     sortie.ringsHit = new Set([0, 1, 2, 3, 4, 5]); sortie.coins = 540; sortie.done = new Set([1, 2, 3]);
     sortie.banner = 'FINAL — RWY 36 · GEAR DOWN · FLAPS SET'; sortie.bannerT = 3; }
-  if (name === 'storm') { Object.assign(plane, { x: -900, y: 520, z: 1500, heading: 0.9, pitch: 0.08, roll: -0.5, speed: 88, throttle: 0.92, fuel: 39, hull: 81 });
-    sortie.ringsHit = new Set([0, 1, 2, 3, 4, 5, 6]); sortie.coins = 890; sortie.done = new Set([1, 2, 3, 5, 9]);
-    sortie.banner = 'CONTRACT #9 STORM POST COMPLETE +180'; sortie.bannerT = 3; weather.storm = true; weather.dusk = true; }
-  weather.t = 12.5;
+  if (name === 'storm') { Object.assign(plane, { x: -420, y: 820, z: 2620, heading: 0.62, pitch: 0.1, roll: -0.42, speed: 88, throttle: 0.92, fuel: 39, hull: 81, vy: 16, airTime: 82 });
+    sortie.ringsHit = new Set([0, 1, 2, 3, 4, 5, 6]); sortie.coins = 1150; sortie.done = new Set([1, 2, 3, 5, 9, 13]); sortie.plumeRide = 6.4; sortie.ember = 96;
+    sortie.banner = '🌋 PLUME RIDE +28 m/s — DODGE CINDERS'; sortie.bannerT = 3; weather.storm = true; weather.dusk = true; weather.t = 72; }
+  if (!weather.t) weather.t = 12.5;
 }
 if (scene) setScene(scene);
 
@@ -63,7 +63,7 @@ function handleEvents(events) {
     if (e.type === 'crash') { sortie.banner = 'CRASH — THE ASH CLAIMS ANOTHER MAILBAG'; sortie.bannerT = 5; audio.crash(); }
   }
 }
-let last = performance.now(), stallBeep = 0, parcel = null;
+let last = performance.now(), stallBeep = 0, parcel = null, lastPhase = 'quiet', lastCinder = -9;
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   if (started && !scene) {
@@ -71,6 +71,19 @@ function frame(now) {
     const cycle = weather.t % 240; weather.dusk = cycle > 150; weather.storm = cycle > 195;
     weather.gust = weather.storm ? 16 : 4; weather.lift = weather.storm ? Math.sin(weather.t * 1.7) * 5 : Math.sin(weather.t * 0.9) * 1.2;
     for (const th of THERMALS) if (Math.hypot(plane.x - th.x, plane.z - th.z) < th.r && plane.y < 980) { weather.lift += th.lift; if (sortie.bannerT <= 0) { sortie.banner = 'THERMAL LIFT +' + th.lift + ' m/s — FREE ALTITUDE'; sortie.bannerT = 1.6; } }
+    const plume = plumeEffect(plane, weather.t);
+    if (plume.phase !== lastPhase) {
+      if (plume.phase === 'warning') { sortie.banner = '⚠ MOUNT EMBERWIND RUMBLING — ERUPTION IN ' + plume.left + 's'; sortie.bannerT = 3.5; }
+      if (plume.phase === 'erupting') { sortie.banner = '🌋 ERUPTION! RIDE THE PLUME +28 m/s — DODGE CINDERS'; sortie.bannerT = 4; audio.eruption(); }
+      lastPhase = plume.phase;
+    }
+    if (plume.riding && !plane.landed) {
+      weather.lift += plume.lift; sortie.plumeRide += dt; sortie.ember = Math.min(100, sortie.ember + dt * 30);
+      sortie.plumeCoins += dt;
+      if (sortie.plumeCoins >= 1) { sortie.plumeCoins -= 1; sortie.coins += 10; sortie.banner = '🌋 PLUME RIDE +10 COINS — EMBER CHARGING'; sortie.bannerT = 1.4; }
+    }
+    if (plume.cinder && weather.t - lastCinder > 2) { lastCinder = weather.t; plane.hull = Math.max(0, plane.hull - 8);
+      sortie.banner = 'CINDER HIT — HULL -8 · LEAVE THE BOMB ARCS'; sortie.bannerT = 2.5; audio.thump(true); }
     if (parcel) { parcel.vy = Math.max(parcel.vy - 22 * dt, -16); parcel.y += parcel.vy * dt; parcel.x += Math.sin(plane.heading) * 8 * dt;
       if (parcel.y <= 24) { const v = nearestVillage(parcel.x, parcel.z); const hit = v.dist < 330; if (hit) sortie.coins += 60;
         sortie.banner = hit ? `PARCEL DELIVERED TO ${v.name.toUpperCase()} +60 COINS` : 'PARCEL IN THE SEA — AIM FOR A VILLAGE'; sortie.bannerT = 3.5; parcel = null; } }

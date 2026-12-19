@@ -27,6 +27,7 @@ export function makeAudio() {
     contract() { [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => tone(f, 0.4, 'triangle', 0.16), i * 110)); },
     thump(hard) { tone(hard ? 70 : 110, 0.35, 'sine', 0.3, -50); },
     stall() { tone(1180, 0.16, 'square', 0.05); },
+    eruption() { tone(48, 1.6, 'sawtooth', 0.3, 60); tone(96, 1.2, 'triangle', 0.2, -40); },
     crash() { tone(160, 0.9, 'sawtooth', 0.22, -130); },
   };
 }

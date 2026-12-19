@@ -1,7 +1,7 @@
 // hud.js — lit instruments, compass strip, contract ledger: numbers a judge can read at a glance.
 import { headingDeg, knots, feet, clamp } from './flight.js';
 import { CONTRACTS, nextContract, rankFor } from './missions.js';
-import { nearestVillage, RINGS } from './world.js';
+import { nearestVillage, RINGS, eruptionState } from './world.js';
 function gauge(ctx, x, y, r, label, value, frac, color) {
   ctx.fillStyle = '#14100c'; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
   ctx.strokeStyle = '#c9a45c'; ctx.lineWidth = 3; ctx.stroke();
@@ -42,7 +42,7 @@ export function drawHud(ctx, p, s, weather, cockpit) {
   drawCoach(ctx, p, s);
 }
 function banner(ctx, text, color) {
-  ctx.fillStyle = 'rgba(16,12,8,.82)'; const w = Math.min(700, text.length * 15 + 50);
+  ctx.fillStyle = 'rgba(16,12,8,.82)'; const w = Math.min(880, text.length * 14.5 + 50);
   ctx.fillRect(480 - w / 2, 128, w, 46); ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.strokeRect(480 - w / 2, 128, w, 46);
   ctx.fillStyle = color; ctx.font = 'bold 24px Georgia'; ctx.textAlign = 'center'; ctx.fillText(text, 480, 159);
 }
@@ -54,19 +54,24 @@ export function drawLedger(ctx, p, s, weather) {
   ctx.fillText('✉ MAIL LEDGER', x + 14, y + 26);
   ctx.fillStyle = '#fff3cf'; ctx.font = 'bold 16px Georgia';
   const near = nearestVillage(p.x, p.z);
-  const rk = rankFor(s); ctx.fillText(`Coins ${s.coins} · Rings ${s.ringsHit.size}/10 · Landings ${p.landings}`, x + 14, y + 50);
-  ctx.fillStyle = '#ffd76e'; ctx.fillText(`Rank: ${rk.rank.name}${rk.next ? ` (next at ${rk.next.at})` : ' — top'}`, x + 14, y + 140 + 0); ctx.fillStyle = '#fff3cf';
-  ctx.fillText(`Nearest: ${near.name} ${(near.dist / 1000).toFixed(1)} km`, x + 14, y + 72);
-  ctx.fillText(weather.storm ? 'Weather: ASH STORM — gusts!' : weather.dusk ? 'Weather: dusk, lanterns lit' : 'Weather: fair, light trades', x + 14, y + 94);
-  ctx.fillText(`Fuel ${Math.round(p.fuel)}% · Hull ${Math.round(p.hull)}% · Ember ${Math.round(s.ember)}%`, x + 14, y + 116);
+  const rk = rankFor(s); ctx.fillText(`Coins ${s.coins} · Rings ${s.ringsHit.size}/10 · Landings ${p.landings}`, x + 14, y + 48);
+  ctx.fillStyle = '#ffd76e'; ctx.fillText(`Rank: ${rk.rank.name}${rk.next ? ` (next at ${rk.next.at})` : ' — top'}`, x + 14, y + 146); ctx.fillStyle = '#fff3cf';
+  ctx.fillText(`Nearest: ${near.name} ${(near.dist / 1000).toFixed(1)} km`, x + 14, y + 68);
+  ctx.fillText(weather.storm ? 'Weather: ASH STORM — gusts!' : weather.dusk ? 'Weather: dusk, lanterns lit' : 'Weather: fair, light trades', x + 14, y + 88);
+  ctx.fillText(`Fuel ${Math.round(p.fuel)}% · Hull ${Math.round(p.hull)}% · Ember ${Math.round(s.ember)}%`, x + 14, y + 108);
+  const er = eruptionState(weather.t);
+  ctx.fillStyle = er.phase === 'erupting' ? '#ff7a2e' : er.phase === 'warning' ? '#ffb84d' : '#d8c9a3';
+  ctx.font = 'bold 15px Georgia';
+  ctx.fillText(er.phase === 'erupting' ? `🌋 ERUPTING ${er.left}s — RIDE PLUME +28` : er.phase === 'warning' ? `⚠ Emberwind rumbling — blows in ${er.left}s` : `🌋 Emberwind erupts in ${er.left}s`, x + 14, y + 128);
+  ctx.fillStyle = '#fff3cf'; ctx.font = 'bold 16px Georgia';
   const next = nextContract(s);
   ctx.fillStyle = '#ffd76e'; ctx.font = 'bold 15px Georgia';
-  ctx.fillText(next ? `Next: #${next.id} ${next.name} (+${next.pay})` : 'All 12 contracts flown!', x + 14, y + 156);
-  ctx.font = '14px Georgia';
+  ctx.fillText(next ? `Next: #${next.id} ${next.name} (+${next.pay})` : 'All 13 contracts flown!', x + 14, y + 164);
+  ctx.font = '13px Georgia';
   CONTRACTS.forEach((c, i) => {
     const done = s.done.has(c.id);
     ctx.fillStyle = done ? '#5aff8a' : '#d8c9a3';
-    ctx.fillText(`${done ? '☑' : '☐'} ${c.id}. ${c.name} (+${c.pay})`, x + 14, y + 176 + i * 13.5);
+    ctx.fillText(`${done ? '☑' : '☐'} ${c.id}. ${c.name} (+${c.pay})`, x + 14, y + 182 + i * 11.8);
   });
   const nr = s.nextRing >= 0 ? RINGS[s.nextRing] : null;
   ctx.fillStyle = '#ffe9a8'; ctx.font = 'bold 14px Georgia';
@@ -77,7 +82,7 @@ export function drawTitle(ctx, s) {
   ctx.textAlign = 'center'; ctx.fillStyle = '#ffb84d'; ctx.font = 'bold 76px Georgia';
   ctx.fillText('EMBERWIND', 640, 170);
   ctx.fillStyle = '#fff3cf'; ctx.font = 'italic 25px Georgia';
-  ctx.fillText('mail runs over the Caldera Isles — 12 contracts, 10 lantern rings, one brave little plane', 640, 212);
+  ctx.fillText('mail runs over the Caldera Isles — 13 contracts, 10 lantern rings, one erupting volcano', 640, 212);
   ctx.font = 'bold 21px Georgia'; ctx.fillStyle = '#ffd76e';
   ctx.fillText('Press ENTER or click to fly · W/S throttle · arrows/mouse steer · C cockpit', 640, 268);
   ctx.font = '17px Georgia'; ctx.fillStyle = '#d8c9a3';
@@ -90,9 +95,10 @@ export const COACH_TIPS = [
   'COACH: orange columns over volcanoes are thermals — free altitude, save fuel',
   'COACH: B drops a parcel — land it on a village for +60 coins',
   'COACH: G gear + F flaps, slow and level, for a SILK landing on RWY 36',
+  'COACH: 🌋 when Emberwind erupts, surf the ash plume — +28 m/s lift, ember, coins (dodge cinders!)',
 ];
 export function drawCoach(ctx, p, s) {
-  if (p.airTime > 75 || p.crashed) return;
+  if (p.airTime > 90 || p.crashed) return;
   const tip = COACH_TIPS[Math.floor(p.airTime / 15) % COACH_TIPS.length];
   ctx.fillStyle = 'rgba(16,12,8,.82)'; ctx.fillRect(240, 438, 800, 34);
   ctx.strokeStyle = '#7fd4ff'; ctx.lineWidth = 2; ctx.strokeRect(240, 438, 800, 34);
