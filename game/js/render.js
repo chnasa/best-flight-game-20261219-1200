@@ -1,0 +1,157 @@
+// render.js — pseudo-3D chase/cockpit renderer: sky, sea, heightfield isles, runway, rings, aircraft.
+import { terrainHeight, terrainColor, RUNWAY, RINGS, VILLAGES, VOLCANOES } from './world.js';
+export const VIEW = { w: 1280, h: 480, focal: 640 };
+export function makeCamera(p, cockpit) {
+  const back = cockpit ? 0 : 150, up = cockpit ? 4 : 42;
+  return { x: p.x - Math.sin(p.heading) * back, y: p.y + up, z: p.z - Math.cos(p.heading) * back,
+    yaw: p.heading, pitch: p.pitch * 0.55 - (cockpit ? 0 : 0.06), roll: p.roll * (cockpit ? 0.85 : 0.35) };
+}
+export function project(cam, x, y, z) {
+  let dx = x - cam.x, dy = y - cam.y, dz = z - cam.z;
+  const sy = Math.sin(-cam.yaw), cy = Math.cos(-cam.yaw);
+  let X = dx * cy - dz * sy, Z = dx * sy + dz * cy;
+  const sp = Math.sin(-cam.pitch), cp = Math.cos(-cam.pitch);
+  let Y = dy * cp - Z * sp; Z = dy * sp + Z * cp;
+  if (Z < 12) return null;
+  let sx = VIEW.w / 2 + VIEW.focal * X / Z, syy = VIEW.h / 2 - VIEW.focal * Y / Z;
+  const cr = Math.cos(cam.roll), sr = Math.sin(cam.roll);
+  const ox = sx - VIEW.w / 2, oy = syy - VIEW.h / 2;
+  return { x: VIEW.w / 2 + ox * cr - oy * sr, y: VIEW.h / 2 + ox * sr + oy * cr, z: Z, s: VIEW.focal / Z };
+}
+function poly(ctx, pts, fill) { ctx.beginPath(); pts.forEach((q, i) => i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y)); ctx.closePath(); ctx.fillStyle = fill; ctx.fill(); }
+export function drawSky(ctx, weather, p) {
+  const dusk = weather.dusk;
+  const g = ctx.createLinearGradient(0, 0, 0, VIEW.h);
+  if (weather.storm) { g.addColorStop(0, '#3d4257'); g.addColorStop(0.55, '#6b6470'); g.addColorStop(1, '#9a8a7a'); }
+  else if (dusk) { g.addColorStop(0, '#2c3a6e'); g.addColorStop(0.5, '#b45a6e'); g.addColorStop(0.78, '#f2a65a'); g.addColorStop(1, '#ffd98a'); }
+  else { g.addColorStop(0, '#3f7fbf'); g.addColorStop(0.55, '#87b5d6'); g.addColorStop(1, '#d9ecf2'); }
+  ctx.fillStyle = g; ctx.fillRect(0, 0, VIEW.w, VIEW.h);
+  // sun + clouds (deterministic drift)
+  const sunX = 1010 - p.heading * 160, sunY = dusk ? 300 : 86;
+  ctx.fillStyle = dusk ? '#ffdf9e' : '#fff6d8'; ctx.beginPath(); ctx.arc(sunX, sunY, dusk ? 34 : 26, 0, 7); ctx.fill();
+  ctx.fillStyle = weather.storm ? 'rgba(60,60,75,.55)' : 'rgba(255,255,255,.5)';
+  for (let i = 0; i < 16; i++) {
+    const cx = ((i * 331 + weather.t * (6 + i % 5)) % 1500) - 110, cyy = 26 + (i * 37) % 120, r = 13 + (i * 17) % 24;
+    ctx.beginPath(); ctx.ellipse(cx, cyy, r * 1.9, r * 0.52, 0, 0, 7); ctx.fill();
+  }
+  if (weather.storm) { ctx.fillStyle = 'rgba(230,220,200,.5)'; for (let i = 0; i < 90; i++) { const x = (i * 173 + weather.t * 420) % 1280, y = (i * 97 + weather.t * 260) % 480; ctx.fillRect(x, y, 9, 2); } }
+}
+export function drawTerrain(ctx, cam, p, weather) {
+  // sea
+  const sea = ctx.createLinearGradient(0, 240, 0, 480);
+  sea.addColorStop(0, weather.dusk ? '#31556e' : '#2e7fa8'); sea.addColorStop(1, weather.dusk ? '#1d3550' : '#1b5f86');
+  ctx.fillStyle = sea; ctx.fillRect(0, 236, VIEW.w, VIEW.h - 236);
+  const step = 200, range = 3700;
+  const gx = Math.round(p.x / step) * step, gz = Math.round(p.z / step) * step;
+  const quads = [];
+  for (let ix = -range; ix < range; ix += step) for (let iz = -range; iz < range; iz += step) {
+    const x = gx + ix, z = gz + iz;
+    const c = project(cam, x + step / 2, 0, z + step / 2);
+    if (!c || c.x < -260 || c.x > VIEW.w + 260 || c.y < -200 || c.y > VIEW.h + 320) continue;
+    quads.push({ x, z, d: c.z });
+  }
+  quads.sort((a, b) => b.d - a.d);
+  for (const q of quads) {
+    const hs = [[q.x, q.z], [q.x + step, q.z], [q.x + step, q.z + step], [q.x, q.z + step]].map(([x, z]) => terrainHeight(x, z));
+    const avg = (hs[0] + hs[1] + hs[2] + hs[3]) / 4;
+    if (avg < -4) continue;
+    const pts = [[q.x, q.z], [q.x + step, q.z], [q.x + step, q.z + step], [q.x, q.z + step]]
+      .map(([x, z], i) => project(cam, x, Math.max(hs[i], -2), z));
+    if (pts.some(v => !v)) continue;
+    const slope = Math.max(...hs) - Math.min(...hs);
+    ctx.globalAlpha = Math.max(0.35, 1 - q.d / 4200);
+    poly(ctx, pts, terrainColor(avg, slope, weather.dusk));
+    if (avg > 500) { ctx.fillStyle = 'rgba(255,120,40,.85)'; const c = pts[0]; ctx.beginPath(); ctx.arc((pts[0].x + pts[2].x) / 2, (pts[0].y + pts[2].y) / 2, Math.max(2, 900 / q.d), 0, 7); ctx.fill(); }
+  }
+  ctx.globalAlpha = 1;
+  drawRunway(ctx, cam); drawVillages(ctx, cam, weather); drawRings(ctx, cam, p, weather);
+}
+function drawRunway(ctx, cam) {
+  const hw = RUNWAY.width, hl = RUNWAY.length / 2, y = RUNWAY.elev + 1;
+  const corners = [[-hw, -hl], [hw, -hl], [hw, hl], [-hw, hl]].map(([dx, dz]) => project(cam, RUNWAY.x + dx, y, RUNWAY.z + dz));
+  if (corners.some(v => !v)) return;
+  poly(ctx, corners, '#33383f');
+  ctx.strokeStyle = '#f5f0dc'; ctx.lineWidth = Math.max(1, corners[0].s * 2);
+  for (let i = -4; i <= 4; i++) {
+    const a = project(cam, RUNWAY.x, y + 0.5, RUNWAY.z + i * 95 - 26), b = project(cam, RUNWAY.x, y + 0.5, RUNWAY.z + i * 95 + 26);
+    if (a && b) { ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); }
+  }
+  for (let i = 0; i < 10; i++) { // edge lanterns, lit
+    const z = RUNWAY.z - hl + i * (RUNWAY.length / 9);
+    for (const dx of [-hw - 12, hw + 12]) { const q = project(cam, RUNWAY.x + dx, y + 7, z); if (q) { ctx.fillStyle = '#ffcf6e'; ctx.beginPath(); ctx.arc(q.x, q.y, Math.max(1.6, q.s * 3.2), 0, 7); ctx.fill(); } }
+  }
+  const label = project(cam, RUNWAY.x, y + 60, RUNWAY.z);
+  if (label && label.z < 3200) { ctx.fillStyle = '#fff3cf'; ctx.font = `bold ${Math.max(11, label.s * 26)}px Georgia`; ctx.textAlign = 'center'; ctx.fillText('PORT SAFFRON · RWY 36', label.x, label.y); }
+}
+function drawVillages(ctx, cam, weather) {
+  for (const v of VILLAGES) {
+    const base = terrainHeight(v.x, v.z);
+    for (let i = 0; i < 14; i++) {
+      const hx = v.x + ((i * 137) % 260) - 130, hz = v.z + ((i * 211) % 260) - 130;
+      const q = project(cam, hx, terrainHeight(hx, hz) + 16, hz);
+      if (!q || q.z > 3400) continue;
+      const s = Math.max(2, q.s * 20);
+      ctx.fillStyle = i % 3 ? '#e8dcc0' : '#c96f4a'; ctx.fillRect(q.x - s / 2, q.y - s / 2, s, s * 0.72);
+      ctx.fillStyle = '#7a3b2e'; ctx.beginPath(); ctx.moveTo(q.x - s * 0.62, q.y - s / 2); ctx.lineTo(q.x, q.y - s * 1.05); ctx.lineTo(q.x + s * 0.62, q.y - s / 2); ctx.closePath(); ctx.fill();
+      if (weather.dusk) { ctx.fillStyle = '#ffd76e'; ctx.fillRect(q.x - s * 0.18, q.y - s * 0.3, s * 0.16, s * 0.2); }
+    }
+    const q = project(cam, v.x, base + 95, v.z);
+    if (q && q.z < 3000) { ctx.fillStyle = 'rgba(255,243,207,.95)'; ctx.font = `bold ${Math.max(10, q.s * 22)}px Georgia`; ctx.textAlign = 'center'; ctx.fillText(v.name, q.x, q.y); }
+  }
+}
+function drawRings(ctx, cam, p, weather) {
+  RINGS.forEach((r, i) => {
+    const q = project(cam, r.x, r.y, r.z);
+    if (!q || q.z > 4200 || q.z < 330) return;
+    const rad = Math.max(4, q.s * 62);
+    ctx.strokeStyle = '#ffb84d'; ctx.lineWidth = Math.max(2, q.s * 7);
+    ctx.beginPath(); ctx.ellipse(q.x, q.y, rad * 0.82, rad, 0, 0, 7); ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,220,150,.9)'; ctx.lineWidth = Math.max(1, q.s * 2.4);
+    ctx.beginPath(); ctx.ellipse(q.x, q.y, rad * 0.66, rad * 0.82, 0, 0, 7); ctx.stroke();
+    for (let k = 0; k < 8; k++) { const a = k / 8 * Math.PI * 2 + weather.t; ctx.fillStyle = '#ffe9a8'; ctx.beginPath(); ctx.arc(q.x + Math.cos(a) * rad * 0.82, q.y + Math.sin(a) * rad, Math.max(1.4, q.s * 4), 0, 7); ctx.fill(); }
+    ctx.fillStyle = '#fff3cf'; ctx.font = `bold ${Math.max(10, q.s * 24)}px Georgia`; ctx.textAlign = 'center';
+    ctx.fillText('RING ' + (i + 1), q.x, q.y - rad - 8);
+  });
+}
+export function drawPlaneChase(ctx, p, t) {
+  const cx = VIEW.w / 2, cy = 352 + Math.sin(t * 2.1) * 3;
+  ctx.save(); ctx.translate(cx, cy); ctx.rotate(-p.roll * 0.82);
+  ctx.fillStyle = 'rgba(0,0,0,.18)'; ctx.beginPath(); ctx.ellipse(0, 66, 150, 13, 0, 0, 7); ctx.fill();
+  // wings (lantern-cream with ember tips)
+  ctx.fillStyle = '#e8dcc0'; ctx.beginPath(); ctx.moveTo(-215, 6); ctx.lineTo(-38, -14); ctx.lineTo(38, -14); ctx.lineTo(215, 6); ctx.lineTo(196, 24); ctx.lineTo(-196, 24); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#c9502e'; ctx.fillRect(-215, 4, 42, 18); ctx.fillRect(173, 4, 42, 18);
+  ctx.fillStyle = '#7a3b2e'; ctx.font = 'bold 17px Georgia'; ctx.textAlign = 'center';
+  ctx.fillText('EMBERWIND', -108, 20); ctx.fillText('MAIL · 07', 108, 20);
+  // fuselage + tail
+  ctx.fillStyle = '#a63d2a'; ctx.beginPath(); ctx.ellipse(0, 2, 34, 58, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = '#c9502e'; ctx.beginPath(); ctx.ellipse(0, -18, 27, 40, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = '#e8dcc0'; ctx.beginPath(); ctx.moveTo(-72, 52); ctx.lineTo(72, 52); ctx.lineTo(52, 66); ctx.lineTo(-52, 66); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#7a3b2e'; ctx.beginPath(); ctx.moveTo(-6, 34); ctx.lineTo(0, 6); ctx.lineTo(8, 34); ctx.lineTo(8, 62); ctx.lineTo(-6, 62); ctx.closePath(); ctx.fill();
+  // canopy with pilot + lit instruments glow
+  ctx.fillStyle = '#20303e'; ctx.beginPath(); ctx.ellipse(0, -22, 19, 27, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = '#f2c894'; ctx.beginPath(); ctx.arc(0, -30, 9, 0, 7); ctx.fill();
+  ctx.fillStyle = '#5a3a22'; ctx.beginPath(); ctx.arc(0, -34, 10, Math.PI, 0); ctx.fill();
+  ctx.fillStyle = '#ffd76e'; ctx.beginPath(); ctx.arc(-11, -8, 3.4, 0, 7); ctx.arc(0, -5, 3.4, 0, 7); ctx.arc(11, -8, 3.4, 0, 7); ctx.fill();
+  // prop blur + nav lanterns
+  ctx.strokeStyle = 'rgba(240,240,230,.55)'; ctx.lineWidth = 7;
+  ctx.beginPath(); ctx.ellipse(0, -58, 58, 10, Math.sin(t * 40) * 0.24, 0, 7); ctx.stroke();
+  ctx.fillStyle = '#ff5a4e'; ctx.beginPath(); ctx.arc(-212, 12, 5, 0, 7); ctx.fill();
+  ctx.fillStyle = '#5aff8a'; ctx.beginPath(); ctx.arc(212, 12, 5, 0, 7); ctx.fill();
+  if (p.gear) { ctx.strokeStyle = '#222'; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(-26, 34); ctx.lineTo(-38, 58); ctx.moveTo(26, 34); ctx.lineTo(38, 58); ctx.stroke(); }
+  ctx.restore();
+}
+export function drawCockpit(ctx, p, t) {
+  // nose + prop
+  ctx.fillStyle = '#a63d2a'; ctx.beginPath(); ctx.moveTo(520, 480); ctx.quadraticCurveTo(640, 300, 760, 480); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = 'rgba(245,245,235,.5)'; ctx.lineWidth = 10;
+  ctx.beginPath(); ctx.ellipse(640, 322, 96, 15, Math.sin(t * 40) * 0.2, 0, 7); ctx.stroke();
+  // dashboard
+  ctx.fillStyle = '#241a12'; ctx.beginPath(); ctx.moveTo(90, 480); ctx.lineTo(170, 356); ctx.quadraticCurveTo(640, 318, 1110, 356); ctx.lineTo(1190, 480); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = '#8a6a42'; ctx.lineWidth = 4; ctx.stroke();
+  ctx.fillStyle = '#ffb84d'; ctx.font = 'bold 19px Georgia'; ctx.textAlign = 'center';
+  ctx.fillText('EMBERWIND MAIL · 07 — INSTRUMENTS LIT', 640, 372);
+  // windshield posts
+  ctx.strokeStyle = '#241a12'; ctx.lineWidth = 16;
+  ctx.beginPath(); ctx.moveTo(120, 480); ctx.lineTo(300, 40); ctx.moveTo(1160, 480); ctx.lineTo(980, 40); ctx.stroke();
+}
+export { VOLCANOES };
